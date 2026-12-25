@@ -19,8 +19,8 @@ MIXDROP_API_KEY = "7XWBFLVG92gjsKnc"
 MIXDROP_EMAIL = "mllegend249@gmail.com"
 PORT = 10000
 
-LINKS = [
-    "",
+LINKS = [ 
+         "",
 ]
 WATCH_FILE = "watchlist.json"
 recording_tasks = {}
@@ -53,7 +53,7 @@ def save_watchlist(data):
 
 def get_m3u8_link(url):
     try:
-        result = subprocess.run(['yt-dlp', '-g', '--no-warnings', '--no-playlist','-S', 'res:480', url], capture_output=True, text=True, timeout=30)
+        result = subprocess.run(['yt-dlp', '-g', '--no-warnings', '--no-playlist','-S', 'res:360', url], capture_output=True, text=True, timeout=30)
         out = result.stdout.strip()
         if not out: return None
         m3u8 = out.split('\n')[0]
@@ -70,7 +70,6 @@ def get_title(url):
 def download_thumb(thumb_url, title):
     if not thumb_url: return None
     try:
-        os.makedirs('downloads', exist_ok=True)
         safe = "".join(c for c in title if c.isalnum() or c in (' ', '-', '_')).strip()[:30]
         path = f"downloads/{safe}_thumb.jpg"
         r = requests.get(thumb_url, timeout=20)
@@ -103,14 +102,14 @@ def get_duration(file_path):
 
 async def split_and_send_telegram(bot, full_file, title, part_label):
     part_num = 0; offset = 0
-    total_duration = await asyncio.to_thread(get_duration, full_file)
+    total_duration = get_duration(full_file)
     print(f"Splitting {part_label} ({total_duration}s) into 45MB...")
     base_name = os.path.splitext(full_file)[0]
     while True:
         part_num += 1
         part_file = f"{base_name}_tg{part_num}.mp4"
         cmd = ['ffmpeg', '-y', '-ss', str(offset), '-i', full_file, '-fs', '45M', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', part_file]
-        await asyncio.to_thread(subprocess.run, cmd, capture_output=True)
+        subprocess.run(cmd, capture_output=True)
         if not os.path.exists(part_file) or os.path.getsize(part_file) < 100000:
             if os.path.exists(part_file):
                 try: os.remove(part_file)
@@ -124,22 +123,27 @@ async def split_and_send_telegram(bot, full_file, title, part_label):
                 with open(part_file, 'rb') as doc:
                     await bot.send_document(chat_id=CHANNEL_ID, document=doc, caption=f"{title} - {part_label} Part {part_num}")
             except: pass
-        part_dur = await asyncio.to_thread(get_duration, part_file)
+        part_dur = get_duration(part_file)
         try: os.remove(part_file)
         except: pass
         if part_dur <= 0: break
         offset += part_dur
         if offset >= total_duration - 1: break
-        await asyncio.sleep(5)
+        await asyncio.sleep(30)
     return part_num
 
+# ======================================================
+# FULL RECORD + PART 2 AUTO + PIN
+# RECORD ONLY WHEN LIVE
+# 1 HOUR = 1 PART -> MIXDROP -> NEXT PART
+# ======================================================
 async def record_live(url, title, thumb_url=None):
     os.makedirs('downloads', exist_ok=True)
     print(f"Recording Started (FULL): {title}")
 
     if not thumb_url:
-        _, thumb_url = await asyncio.to_thread(get_title, url)
-    thumb_path = await asyncio.to_thread(download_thumb, thumb_url, title) if thumb_url else None
+        _, thumb_url = get_title(url)
+    thumb_path = download_thumb(thumb_url, title) if thumb_url else None
 
     if bot_app:
         try: await bot_app.bot.send_message(chat_id=CHANNEL_ID, text=f"LIVE STARTED!\n\n{title}\n\nFull Recording Started...\nFull MixDrop + 45MB Parts Channel!")
@@ -150,8 +154,10 @@ async def record_live(url, title, thumb_url=None):
     total_tg_parts = 0
     full_part_no = 0
 
+    # Loop for Part 2, Part 3 if live disconnects OR 1 hour finished
     while True:
-        m3u8 = await asyncio.to_thread(get_m3u8_link, url)
+        # Check if live still exists - only 1 time
+        m3u8 = get_m3u8_link(url)
         if not m3u8:
             print(f"Live Ended: {title}")
             break
@@ -165,16 +171,15 @@ async def record_live(url, title, thumb_url=None):
         full_file = f"downloads/{safe_title}_{label.replace(' ','_')}.mp4"
         cmd = ['ffmpeg', '-y', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '3', '-i', m3u8, '-t', '3600', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', full_file]
         print(f"Recording {label}...")
-        try:
-            await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=3700)
-        except Exception as e:
-            print(f"{label} Timeout/Error: {e}")
+        try: subprocess.run(cmd, capture_output=True, timeout=3700)
+        except: print(f"{label} Timeout")
 
         if not os.path.exists(full_file) or os.path.getsize(full_file) < 100000:
             try: os.remove(full_file)
             except: pass
             await asyncio.sleep(3)
-            if await asyncio.to_thread(get_m3u8_link, url):
+            # If live still exists, try again, else stop - only 1 check
+            if get_m3u8_link(url):
                 continue
             else:
                 break
@@ -185,7 +190,7 @@ async def record_live(url, title, thumb_url=None):
         if bot_app:
             try: await bot_app.bot.send_message(chat_id=CHANNEL_ID, text=f"Uploading {label} to MixDrop...\n{title}\n{size_mb:.1f} MB")
             except: pass
-        mix_link = await asyncio.to_thread(upload_to_mixdrop, full_file)
+        mix_link = upload_to_mixdrop(full_file)
         if mix_link: all_mix_links.append((label, mix_link))
 
         if bot_app:
@@ -197,10 +202,14 @@ async def record_live(url, title, thumb_url=None):
         try: os.remove(full_file)
         except: pass
 
+        # Check if live still exists, else stop - only 1 check
         await asyncio.sleep(3)
-        if not await asyncio.to_thread(get_m3u8_link, url):
+        if not get_m3u8_link(url):
             break
 
+    # ======================================================
+    # THUMBNAIL + MIXDROP LINKS PIN
+    # ======================================================
     if bot_app:
         text = f"LIVE ENDED!\n\n{title}\n\nTotal Telegram Parts: {total_tg_parts}\n45MB Each\n\n"
         if all_mix_links:
@@ -221,12 +230,15 @@ async def record_live(url, title, thumb_url=None):
                 await bot_app.bot.pin_chat_message(chat_id=CHANNEL_ID, message_id=sent.message_id, disable_notification=True)
                 print(f"Pinned: {title}")
             except Exception as e:
-                print(f"Pin Failed (Bot Admin?): {e}")
+                print(f"Pin Failed (Bot Admin ): {e}")
         except Exception as e:
             print(f"Final Msg Failed: {e}")
 
     print(f"Finished: {title} - {total_tg_parts} Parts - Links: {all_mix_links}")
 
+# ======================================================
+# AUTO CHECK EVERY MINUTES ONLY
+# ======================================================
 async def monitor_loop():
     await asyncio.sleep(10)
     while True:
@@ -235,14 +247,16 @@ async def monitor_loop():
             for item in watchlist:
                 url = item['url']; title = item.get('title', 'Live')
                 if url in recording_tasks: continue
-                m3u8 = await asyncio.to_thread(get_m3u8_link, url)
+                # Record only if live
+                m3u8 = get_m3u8_link(url)
                 if m3u8:
-                    real_title, thumb = await asyncio.to_thread(get_title, url)
+                    real_title, thumb = get_title(url)
                     if real_title and real_title != "Live": title = real_title
                     task = asyncio.create_task(record_live(url, title, thumb))
                     recording_tasks[url] = task
                     task.add_done_callback(lambda t, u=url: recording_tasks.pop(u, None))
         except Exception as e: print(f"Monitor Error: {e}")
+        # Old 10s removed - now 300s = 5 minutes
         await asyncio.sleep(30)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -259,7 +273,7 @@ async def add_site(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for item in watchlist:
         if item['url'] == url:
             await msg.reply_text("Already Added!"); return
-    title, _ = await asyncio.to_thread(get_title, url)
+    title, _ = get_title(url)
     watchlist.append({'url': url, 'title': title}); save_watchlist(watchlist)
     await msg.reply_text(f"Added Successfully!\n\n{title}\n{url}\n\nRecord only when Live!\nFor instant start: /record {url}")
 
@@ -294,11 +308,12 @@ async def live_now(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await msg.reply_text("Checking Live...")
     text = "Live Status:\n\n"
     for item in watchlist:
-        m3u8 = await asyncio.to_thread(get_m3u8_link, item['url'])
+        m3u8 = get_m3u8_link(item['url'])
         if m3u8: text += f"LIVE - {item.get('title','Live')}\n"
         else: text += f"OFFLINE - {item.get('title','Live')}\n"
     await msg.reply_text(text)
 
+# New Command: Start recording instantly if live
 async def record_now(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.message
     if not msg or not context.args:
@@ -307,10 +322,10 @@ async def record_now(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if url in recording_tasks:
         await msg.reply_text("Already Recording!"); return
     await msg.reply_text("Checking if Live...")
-    m3u8 = await asyncio.to_thread(get_m3u8_link, url)
+    m3u8 = get_m3u8_link(url)
     if not m3u8:
-        await msg.reply_text("Not Live Yet.\n\nAuto Check runs every 30 seconds, will start automatically when Live!"); return
-    title, thumb = await asyncio.to_thread(get_title, url)
+        await msg.reply_text("Not Live Yet.\n\nAuto Check runs every 5 minutes, will start automatically when Live!"); return
+    title, thumb = get_title(url)
     task = asyncio.create_task(record_live(url, title, thumb))
     recording_tasks[url] = task
     task.add_done_callback(lambda t, u=url: recording_tasks.pop(u, None))
@@ -326,13 +341,10 @@ async def handle_user_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await context.bot.send_document(chat_id=CHANNEL_ID, document=msg.document.file_id, caption=None)
     except Exception as e: print(f"Video Forward Failed: {e}")
 
-async def post_init(app):
-    asyncio.create_task(monitor_loop())
-
 def main():
     global bot_app
     threading.Thread(target=run_web, daemon=True).start()
-    app = ApplicationBuilder().token(TOKEN).post_init(post_init).build()
+    app = ApplicationBuilder().token(TOKEN).build()
     bot_app = app
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("add", add_site))
@@ -342,7 +354,10 @@ def main():
     app.add_handler(CommandHandler("record", record_now))
     app.add_handler(MessageHandler(filters.VIDEO | filters.Document.VIDEO, handle_user_video))
     print(f"Bot Started on Port {PORT}...")
+    loop = asyncio.get_event_loop()
+    loop.create_task(monitor_loop())
     app.run_polling(drop_pending_updates=True, allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
+    asyncio.set_event_loop(asyncio.new_event_loop())
     main()
