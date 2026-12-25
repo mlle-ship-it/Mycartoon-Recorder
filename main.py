@@ -163,7 +163,7 @@ async def record_live(url, title, thumb_url=None):
             except: pass
 
         full_file = f"downloads/{safe_title}_{label.replace(' ','_')}.mp4"
-        cmd = ['ffmpeg', '-y', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '3', '-i', m3u8, '-t', '3600', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', full_file]
+        cmd = ['ffmpeg', '-y', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '3', '-i', m3u8, '-fs', '400M', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', full_file]
         print(f"Recording {label}...")
         try:
             await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=3700)
