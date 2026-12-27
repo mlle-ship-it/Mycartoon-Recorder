@@ -20,7 +20,70 @@ MIXDROP_EMAIL = "mllegend249@gmail.com"
 PORT = 10000
 
 LINKS = [
-    "",
+    "https://chaturbate.com/manuela_anderson",
+" https://chaturbate.com/luci_naughty_",
+
+"https://chaturbate.com/lara_giraldo",
+
+"https://chaturbate.com/imlis",
+
+"https://chaturbate.com/juanita_tay",
+
+"https://chaturbate.com/luciana_hunters",
+
+"https://chaturbate.com/im_yours_01",
+
+"https://chaturbate.com/tati__rosse",
+
+"https://chaturbate.com/_natasha18_",
+
+"https://chaturbate.com/katesunder",
+
+"https://chaturbate.com/roxanne_summers2",
+
+"https://www.cam4.com/boby_brown2023",
+
+"https://chaturbate.com/ahbby",
+
+"https://chaturbate.com/newjadedelux",
+
+"https://bongacams.com/MiaRoberts1",
+
+"https://bongacams.com/AshleyJhonson",
+
+"https://chaturbate.com/college_girl_",
+
+"https://chaturbate.com/minnie_jin",
+
+"https://chaturbate.com/asianqueen93",
+
+"https://chaturbate.com/liaglamour",
+
+"https://chaturbate.com/_milkyway",
+
+"https://chaturbate.com/jennycutey",
+
+"https://chaturbate.com/monika_reed1",
+
+"https://chaturbate.com/enna__miller",
+
+"https://chaturbate.com/honeyyykate",
+
+"https://chaturbate.com/amelia_lov3",
+
+ "https://chaturbate.com/aisha_funny",
+
+"https://chaturbate.com/scarlet_miller_1",
+
+"https://www.cam4.com/gelai20",
+
+"https://chaturbate.com/pamelacullen",
+         
+"https://chaturbate.com/chlooee_",
+         
+"https://chaturbate.com/pucca7",
+
+"https://chaturbate.com/skinny_laura"
 ]
 WATCH_FILE = "watchlist.json"
 recording_tasks = {}
